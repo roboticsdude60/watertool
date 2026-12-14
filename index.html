@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Camino water map</title>
+<meta name="description" content="Drinking-water stops on the Camino Francés from Ponferrada to Santiago, ranked by reliability. Works offline.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b4ea2">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Camino water">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/favicon-64.png">
+<style>
+@font-face{font-family:Barlow;font-weight:400;font-display:swap;src:url(fonts/barlow-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-weight:500;font-display:swap;src:url(fonts/barlow-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-weight:600;font-display:swap;src:url(fonts/barlow-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:600;font-display:swap;src:url(fonts/barlow-condensed-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:700;font-display:swap;src:url(fonts/barlow-condensed-latin-700-normal.woff2) format("woff2")}
+</style>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f6fb,#06111e);--ink:light-dark(#0d1b2e,#e7eef8);--mute:light-dark(#4a5a6f,#9db0c8);--card:light-dark(#fff,#0d1d33);--rule:light-dark(#d6deea,#20344f);--band:light-dark(#0b4ea2,#0a2c5c);--sky:light-dark(#0b63c8,#5aa9ff);--route:light-dark(#0b4ea2,#86bbff);--yel:#ffcc00;--svc:light-dark(#b07d00,#ffcc00);--grey:light-dark(#8a97a8,#6f819a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;line-height:1.05;margin:0}
+a{color:var(--sky)}
+button,input{font:inherit}
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--band);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 0 14px}
+.netst{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:#d7e5ff;margin:-6px 0 10px}
+.netst i{width:9px;height:9px;border-radius:50%;background:#8aa4c8;display:inline-block}
+.netst.ok i{background:var(--yel)}
+header h1{font-size:clamp(32px,7vw,48px);font-weight:700}
+header p{margin:4px 0 12px;color:#d7e5ff}
+.days{display:flex;gap:8px;padding-bottom:4px}
+.days button{flex:none;border:0;border-radius:10px;padding:8px 12px;min-height:44px;background:rgba(255,255,255,.12);color:#fff;text-align:left;cursor:pointer;line-height:1.15}
+.days button b{display:block;font-family:"Barlow Condensed",system-ui,sans-serif;font-size:19px}
+.days button span{font-size:13px;color:#cfe0ff}
+.days button[aria-pressed=true]{background:var(--yel);color:#0d1b2e}
+.days button[aria-pressed=true] span{color:#3a3000}
+.days button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+</style>
+<header>
+ <div class="wrap">
+  <h1>Water on the Camino</h1>
+  <p>Ponferrada to Santiago, Dec 15–24. Tap Locate me, or pick a day and slide to where you are.</p>
+  <div class="netst" id="netst"><i></i><span>Checking offline storage…</span></div>
+  <div class="days scroll" id="days" role="group" aria-label="Day"></div>
+ </div>
+</header>
+
+<style>
+.top{display:grid;gap:16px;grid-template-columns:minmax(0,1fr);padding:16px 0}
+@media(min-width:900px){.top{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:14px}
+.dayhead{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+.dayhead h2{font-size:clamp(26px,5vw,36px)}
+.dayhead .meta{color:var(--mute);font-size:15px}
+.alt{border:1px solid var(--rule);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 12px;min-height:44px;cursor:pointer}
+.alt[aria-pressed=true]{border-color:var(--sky);color:var(--sky);font-weight:600}
+.hint{margin:16px 0 0;padding:12px 14px;border-radius:12px;background:light-dark(#fff7d1,#2a2300);border:1px solid light-dark(#e8d48a,#5a4a00);font-size:15px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.hint[hidden]{display:none}
+.hint p{margin:0;flex:1 1 240px}
+.hint button{border:0;border-radius:10px;padding:8px 14px;min-height:44px;font-weight:600;cursor:pointer;background:var(--sky);color:light-dark(#fff,#06111e)}
+.hint button.ghost{background:transparent;color:var(--ink);border:1px solid var(--rule)}
+.locrow{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:8px}
+.loc{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:10px;padding:8px 16px;min-height:48px;font-weight:600;font-size:17px;cursor:pointer;background:var(--sky);color:light-dark(#fff,#06111e)}
+.loc:disabled{opacity:.6;cursor:progress}
+.loc:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.gpsmsg{font-size:14px;color:var(--mute);flex:1 1 200px}
+#map{display:block;width:100%;height:300px;touch-action:manipulation;cursor:crosshair}
+.mapcard{padding:6px;position:relative}
+.mapnote{position:absolute;left:14px;top:10px;font-size:13px;color:var(--mute);pointer-events:none}
+.slider{padding:10px 12px 4px}
+.slider label{display:flex;justify-content:space-between;font-weight:600}
+.slider output{font-family:"Barlow Condensed",system-ui,sans-serif;font-size:22px;color:var(--sky)}
+input[type=range]{width:100%;height:44px;accent-color:var(--sky)}
+.layers{display:flex;flex-wrap:wrap;gap:4px 16px;padding:0 12px 12px;font-size:15px}
+.layers label{display:flex;gap:8px;align-items:center;min-height:44px}
+.layers input{width:20px;height:20px;accent-color:var(--sky)}
+</style>
+<main class="wrap">
+ <div class="hint" id="hint" hidden><p id="hinttx"></p><button id="hintgo" hidden>Install</button><button class="ghost" id="hintx">Got it</button></div>
+ <section class="top">
+  <div>
+   <div class="dayhead"><h2 id="dtitle">Loading the route…</h2><span class="meta" id="dmeta"></span></div>
+   <div class="card mapcard">
+    <svg id="map" role="img" aria-label="Route drawing with water stops"></svg>
+    <div class="mapnote" id="mapnote">North up</div>
+    <div class="slider">
+     <div class="locrow"><button class="loc" id="loc" type="button"><svg width="20" height="20" viewBox="-10 -10 20 20" aria-hidden="true"><circle r="5.5" fill="none" stroke="currentColor" stroke-width="2"/><circle r="2" fill="currentColor"/><path d="M0-10V-6M0 6V10M-10 0H-6M6 0H10" stroke="currentColor" stroke-width="2"/></svg>Locate me</button><span class="gpsmsg" id="gpsmsg" aria-live="polite">Uses your phone's GPS, which works without signal.</span></div>
+     <label for="pos">Where am I? <output id="posout">km 0.0</output></label>
+     <input type="range" id="pos" min="0" max="20" step="0.1" value="0">
+    </div>
+    <div class="layers">
+     <label><input type="checkbox" id="lyf" checked> Fountains from map data</label>
+     <label><input type="checkbox" id="lys" checked> Bars and shops from map data</label>
+    </div>
+   </div>
+  </div>
+
+<style>
+.next{padding:16px}
+.next h3{font-size:24px;margin-bottom:8px}
+.nx{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--rule)}
+.nx:first-of-type{border-top:0}
+.nx .ic{grid-row:span 2}
+.nx .what{font-weight:600}
+.nx .dist{font-family:"Barlow Condensed",system-ui,sans-serif;font-size:30px;color:var(--sky);grid-row:span 2;text-align:right;line-height:1}
+.nx .dist small{display:block;font-family:Barlow,system-ui,sans-serif;font-size:13px;color:var(--mute)}
+.nx .sub{color:var(--mute);font-size:14px}
+.carry{margin-top:10px;padding:10px 12px;border-radius:10px;background:light-dark(#fff7d1,#2a2300);font-size:15px}
+.sel{margin-top:12px;padding:12px;border-radius:10px;border:1px dashed var(--rule);font-size:15px}
+.sel:empty{display:none}
+.badge{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;border-radius:99px;white-space:nowrap}
+.bC{background:var(--sky);color:light-dark(#fff,#06111e)}
+.bL{border:2px solid var(--sky);color:var(--sky);padding:0 7px}
+.bU{border:2px dashed var(--grey);color:var(--mute);padding:0 7px}
+.tier{display:inline-block;min-width:22px;text-align:center;font-weight:700;font-size:12px;border-radius:5px;padding:0 4px;margin-right:4px;background:var(--rule);color:var(--ink)}
+</style>
+  <aside class="card next" aria-live="polite">
+   <h3>Next water ahead</h3>
+   <div id="next"></div>
+   <div class="carry" id="carry"></div>
+   <div class="sel" id="sel"></div>
+  </aside>
+ </section>
+
+<style>
+.list h2{font-size:30px;margin:8px 0 4px}
+.list p.lead{color:var(--mute);margin:0 0 10px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-weight:600;text-align:left;color:var(--mute);font-size:13px;padding:6px 8px;border-bottom:2px solid var(--rule)}
+td{padding:9px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
+td.km{font-family:"Barlow Condensed",system-ui,sans-serif;font-size:19px;white-space:nowrap}
+tr.past td{opacity:.45}
+tr.hl td{background:light-dark(#fff7d1,#2a2300)}
+tr.osm td{font-size:14px}
+.srcs a{display:inline-block;margin:2px 8px 2px 0;font-size:14px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;grid-template-columns:3.2em minmax(0,1fr);column-gap:10px;padding:8px 0;border-bottom:1px solid var(--rule)}.stack td{border:0;padding:1px 0}.stack td.km{grid-row:span 4;padding-top:2px}.stack td:empty{display:none}.srcs a{font-size:13px;margin:1px 8px 1px 0}}
+</style>
+ <section class="list">
+  <h2 id="ltitle">Stops on this day</h2>
+  <p class="lead" id="llead"></p>
+  <table class="stack">
+   <thead><tr><th>km</th><th>Place</th><th>Water</th><th>Reliability</th><th>Sources</th></tr></thead>
+   <tbody id="rows"></tbody>
+  </table>
+ </section>
+
+<style>
+.key{display:grid;gap:16px;grid-template-columns:minmax(0,1fr);padding:28px 0}
+@media(min-width:800px){.key{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.key h2{font-size:28px;margin-bottom:8px}
+.key ul{margin:0;padding-left:0;list-style:none}
+.key li{padding:7px 0;border-bottom:1px solid var(--rule)}
+.key .card{padding:16px}
+.leg{display:flex;flex-wrap:wrap;gap:10px 18px;margin:8px 0 0;align-items:center;font-size:15px}
+.leg svg{vertical-align:middle;margin-right:6px}
+footer{padding:20px 0 calc(40px + env(safe-area-inset-bottom));color:var(--mute);font-size:14px;border-top:1px solid var(--rule)}
+footer p{max-width:70ch}
+</style>
+ <section class="key">
+  <div class="card">
+   <h2>How reliable is each stop?</h2>
+   <ul>
+    <li><span class="badge bC">Confirmed</span> an official source, or two independent maintained guides agree.</li>
+    <li><span class="badge bL">Likely</span> one maintained guide, or a guide plus map data.</li>
+    <li><span class="badge bU">Unverified</span> map data or a single pilgrim report only.</li>
+   </ul>
+   <div class="leg" id="legend"></div>
+  </div>
+  <div class="card">
+   <h2>Source tiers</h2>
+   <ul>
+    <li><span class="tier">A</span> Official bodies, or the business itself.</li>
+    <li><span class="tier">B</span> Maintained guides: Gronze, Wise Pilgrim, Eroski, alberguescaminosantiago, pilgrim.es, Camino Adventures and similar.</li>
+    <li><span class="tier">C</span> Crowd-sourced map points: OpenStreetMap, komoot, Wikiloc. Good on location, weak on winter status.</li>
+    <li><span class="tier">D</span> A single forum post, blog or tour-operator page.</li>
+   </ul>
+  </div>
+ </section>
+</main>
+<footer>
+ <div class="wrap">
+  <p>In December, assume any single village bar may be shut and some fountains may be turned off or frozen. Bars that belong to albergues closed for winter are left off. Xunta albergues open at 13:00, so their taps are not morning refills.</p>
+  <p>Unsigned fountains are often springs with no health control: a <a href="https://www.ocu.org/alimentacion/agua/noticias/contaminacion-agua-fuentes">2014 OCU study</a> found problems in 8 of 14 it tested. Treat them as untreated unless the sign says <i>auga potable</i>; <i>non potable</i> or <i>sen garantía sanitaria</i> means don't drink.</p>
+  <p>Full notes and every source: <a href="https://claude.ai/artifact/F1SNW8NyFaMi5XT4YiMq1e">Camino water stops doc</a> (needs signal). Stops were checked on Dec 13, 2026 against at least two sources where possible. Source links also need signal.</p>
+  <p><a href="camino-water-stops.gpx" download>Download the GPX file</a> of every water stop, for Organic Maps or Gaia GPS.</p>
+  <p>The route line and map-data fountains, bars and shops come from OpenStreetMap-based Track Navigator stage tracks, last updated December 2024. Kilometres are scaled to Gronze stage lengths, so positions can be a few hundred metres out. The drawing has no background map tiles. Locate me snaps your GPS position to the nearest point on the route and never sends it anywhere.</p>
+ </div>
+</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CONF={C:'Confirmed',L:'Likely',U:'Unverified'};
+const SVC={bar:'bar',cafe:'café',restaurant:'restaurant',shop:'shop'};
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+let DATA=null,cur='d15',pos=0,proj=null,selItem=null;
+const svg=$('map'),NS='http://www.w3.org/2000/svg';
+const drop=(c,s)=>{const f=c==='C'?'var(--sky)':(c==='L'?'var(--card)':'var(--card)');const st=c==='U'?'var(--grey)':'var(--sky)';const da=c==='U'?' stroke-dasharray="3 2"':'';return `<path d="M0,-${s} C${s*.55},-${s*.35} ${s*.75},0 ${s*.75},${s*.3} A${s*.75},${s*.75} 0 1 1 -${s*.75},${s*.3} C-${s*.75},0 -${s*.55},-${s*.35} 0,-${s}Z" fill="${f}" stroke="${st}" stroke-width="2.4"${da}/>`};
+const icon=(c,s=11)=>`<svg width="${s*2+4}" height="${s*2+6}" viewBox="${-s-2} ${-s-2} ${s*2+4} ${s*2+6}" aria-hidden="true">${drop(c,s)}</svg>`;
+const sq=`<svg width="16" height="16" viewBox="-8 -8 16 16" aria-hidden="true"><rect x="-6" y="-6" width="12" height="12" rx="2" fill="var(--yel)" stroke="var(--svc)" stroke-width="2"/></svg>`;
+$('legend').innerHTML=`<span>${icon('C',9)}Confirmed</span><span>${icon('L',9)}Likely</span><span>${icon('U',9)}Unverified</span><span>${sq} Bar, café or shop</span>`;
+
+function dayKeys(){return DATA.order.filter(k=>k!=='d18s')}
+function renderDays(){
+ $('days').innerHTML=dayKeys().map(k=>{const d=DATA.days[k];const on=cur===k||(k==='d18'&&cur==='d18s');return `<button aria-pressed="${on}" data-k="${k}"><b>${esc(d.date)}</b><span>${esc(d.to.replace(' via San Xil',''))}</span></button>`}).join('');
+}
+function at(line,km){
+ if(km<=line[0][2])return line[0];
+ for(let i=1;i<line.length;i++){if(line[i][2]>=km){const a=line[i-1],b=line[i],t=(km-a[2])/((b[2]-a[2])||1);return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,km]}}
+ return line[line.length-1];
+}
+function itemsShown(d){const f=$('lyf').checked;return d.items.filter(x=>f||!x.osm)}
+function draw(){
+ if(!DATA)return;
+ const d=DATA.days[cur],W=svg.clientWidth,pad=30;
+ const la=d.line.map(p=>p[0]),lo=d.line.map(p=>p[1]);
+ const lat0=(Math.min(...la)+Math.max(...la))/2,cx=Math.cos(lat0*Math.PI/180);
+ const minx=Math.min(...lo)*cx,maxx=Math.max(...lo)*cx,miny=-Math.max(...la),maxy=-Math.min(...la);
+ const want=Math.round(Math.max(240,Math.min(Math.min(innerHeight*.62,560),(W-2*pad)*(maxy-miny)/((maxx-minx)||1e-6)+2*pad+30)));
+ if(Math.abs(svg.clientHeight-want)>1)svg.style.height=want+'px';
+ const H=want;
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ const s=Math.min((W-2*pad)/((maxx-minx)||1e-6),(H-2*pad)/((maxy-miny)||1e-6));
+ const ox=(W-(maxx-minx)*s)/2,oy=(H-(maxy-miny)*s)/2;
+ proj=(lat,lon)=>[ox+(lon*cx-minx)*s,oy+(-lat-miny)*s];
+ const P=d.line.map(p=>proj(p[0],p[1]));
+ let h=`<path d="M${P.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join('L')}" fill="none" stroke="var(--route)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>`;
+ // done part
+ const done=d.line.filter(p=>p[2]<=pos).map(p=>proj(p[0],p[1]));const here=at(d.line,pos),hp=proj(here[0],here[1]);
+ if(done.length)h+=`<path d="M${done.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join('L')}L${hp[0].toFixed(1)},${hp[1].toFixed(1)}" fill="none" stroke="var(--grey)" stroke-width="5" stroke-linecap="round" opacity=".8"/>`;
+ // places
+ const boxes=[];const place=(x,y,w)=>{const b=[x-2,y-14,x+w+2,y+4];if(b[0]<2||b[2]>W-2)return false;for(const o of boxes)if(!(b[2]<o[0]||b[0]>o[2]||b[3]<o[1]||b[1]>o[3]))return false;boxes.push(b);return true};
+ d.places.forEach(([n,km],i)=>{const q=at(d.line,km),p=proj(q[0],q[1]);const end=i===0||i===d.places.length-1;const w=n.length*(end?8.2:6.8);let x=p[0]+9,y=p[1]+16;if(!place(x,y,w)){x=p[0]-w-9;if(!place(x,y,w)){y=p[1]-10;x=p[0]+9;if(!place(x,y,w))return}}
+  h+=`<circle cx="${p[0]}" cy="${p[1]}" r="${end?6:3}" fill="${end?'var(--ink)':'var(--mute)'}" stroke="var(--card)" stroke-width="2"/><text x="${x}" y="${y}" font-size="${end?15:13}" font-weight="${end?600:500}" fill="var(--ink)" paint-order="stroke" stroke="var(--card)" stroke-width="3">${esc(n)}</text>`});
+ // km ticks (only where they don't collide with place names)
+ for(let k=5;k<d.km;k+=5){const q=at(d.line,k),p=proj(q[0],q[1]);h+=`<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="var(--card)" stroke="var(--route)" stroke-width="2"/>`;const t=`${k} km`,w=t.length*6.6;if(place(p[0]+7,p[1]-6,w))h+=`<text x="${p[0]+7}" y="${p[1]-6}" font-size="12" fill="var(--mute)" paint-order="stroke" stroke="var(--card)" stroke-width="3">${t}</text>`}
+ // services
+ if($('lys').checked)d.svc.forEach(v=>{const p=proj(v[1],v[2]);h+=`<rect x="${p[0]-3.5}" y="${p[1]-3.5}" width="7" height="7" rx="1.5" fill="var(--yel)" stroke="var(--svc)" stroke-width="1.5"/>`});
+ d.items.filter(x=>x.k==='s').forEach(x=>{const q=at(d.line,x.km),p=proj(q[0],q[1]);h+=`<rect x="${p[0]-6}" y="${p[1]-6}" width="12" height="12" rx="2" fill="var(--yel)" stroke="var(--svc)" stroke-width="2"/>`});
+ // fountains (unverified first so better ones sit on top)
+ const fs=itemsShown(d).filter(x=>x.k==='f').map((x,i)=>({x,i})).sort((a,b)=>'UCL'.indexOf(a.x.cf)-'UCL'.indexOf(b.x.cf));
+ fs.forEach(({x})=>{const q=x.lat?[x.lat,x.lon]:at(d.line,x.km),p=proj(q[0],q[1]);const sz=x.cf==='C'?11:(x.cf==='L'?10:8);const id=d.items.indexOf(x);
+  h+=`<g transform="translate(${p[0].toFixed(1)},${p[1].toFixed(1)})" data-i="${id}" class="mk" style="cursor:pointer">${drop(x.cf,sz)}<circle r="16" fill="transparent"/></g>`});
+ // you
+ h+=`<g transform="translate(${hp[0].toFixed(1)},${hp[1].toFixed(1)})"><circle r="11" fill="var(--yel)" stroke="#0d1b2e" stroke-width="2.5"/><circle r="3.5" fill="#0d1b2e"/></g>`;
+ svg.innerHTML=h;
+ svg._P=P;
+}
+function fmt(k){return (Math.round(k*10)/10).toFixed(1)}
+function srcHtml(x){return x.src.map(s=>`<a href="${esc(s[2])}" rel="noopener"><span class="tier">${esc(s[0])}</span>${esc(s[1])}</a>`).join('')}
+function nextUp(){
+ const d=DATA.days[cur],eps=.05;
+ const ahead=itemsShown(d).filter(x=>x.km>pos+eps);
+ const f1=ahead.find(x=>x.k==='f');
+ const f2=ahead.find(x=>x.k==='f'&&x.cf!=='U');
+ const gs=ahead.find(x=>x.k==='s');
+ const os=$('lys').checked?d.svc.find(v=>v[0]>pos+eps):null;
+ const rows=[];
+ const row=(ic,what,sub,km)=>rows.push(`<div class="nx"><span class="ic">${ic}</span><span class="what">${what}</span><span class="dist">${fmt(km-pos)}<small>km</small></span><span class="sub">${sub}</span></div>`);
+ if(f1)row(icon(f1.cf),`${esc(f1.tx)}`,`${esc(f1.pl)} · km ${fmt(f1.km)} · <span class="badge b${f1.cf}">${CONF[f1.cf]}</span>`,f1.km);
+ if(f2&&f2!==f1)row(icon(f2.cf),`Next better-sourced: ${esc(f2.tx)}`,`${esc(f2.pl)} · km ${fmt(f2.km)} · <span class="badge b${f2.cf}">${CONF[f2.cf]}</span>`,f2.km);
+ if(!f1)rows.push(`<div class="nx"><span class="ic">${icon('U')}</span><span class="what">No fountain listed before the stage end</span><span class="dist"></span><span class="sub">Fill up at the albergue in ${esc(d.to.replace(/ via .*/,''))}</span></div>`);
+ let s=gs,label=gs?`${esc(gs.pl)}: ${esc(gs.tx)}`:'';
+ if(os&&(!gs||os[0]<gs.km-0.3)){s={km:os[0]};label=`A ${SVC[os[3]]||'business'} in map data (winter hours unknown)`}
+ if(s)row(sq,'Next bar, café or shop',label+` · km ${fmt(s.km)}`,s.km);
+ row(`<svg width="16" height="16" viewBox="-8 -8 16 16" aria-hidden="true"><circle r="6" fill="var(--ink)"/></svg>`,`Stage end: ${esc(d.to.replace(/ via .*/,''))}`,'Albergue tap',d.km);
+ $('next').innerHTML=rows.join('');
+}
+function renderList(){
+ const d=DATA.days[cur];
+ const its=itemsShown(d);let last=0;
+ $('rows').innerHTML=its.map(x=>{const gap=x.k!=='s'?x.km-last:null;if(x.k!=='s')last=x.km;
+  const cls=[x.km<pos-0.05?'past':'',x===selItem?'hl':'',x.osm?'osm':''].join(' ');
+  const ic=x.k==='f'?icon(x.cf,8):(x.k==='s'?sq:'');
+  return `<tr class="${cls}"><td class="km">${fmt(x.km)}</td><td><b>${esc(x.pl)}</b></td><td>${ic} ${esc(x.tx)}${x.k==='f'&&gap>0.05?` <span style="color:var(--mute);font-size:13px">(+${fmt(gap)} km)</span>`:''}</td><td>${x.cf?`<span class="badge b${x.cf}">${CONF[x.cf]}</span>`:''}</td><td class="srcs">${srcHtml(x)}</td></tr>`}).join('');
+ const nf=its.filter(x=>x.k==='f').length;
+ $('llead').textContent=`${nf} water points listed for ${d.date}. Faded rows are behind you.`;
+}
+function renderHead(){
+ const d=DATA.days[cur];
+ $('dtitle').textContent=`${d.date} · ${d.from} → ${d.to}`;
+ $('dmeta').innerHTML=`${fmt(d.km)} km`+(cur==='d18'||cur==='d18s'?` <button class="alt" id="samos" aria-pressed="${cur==='d18s'}">${cur==='d18s'?'Showing Samos route':'Show Samos route'}</button>`:'');
+ $('carry').innerHTML=`<b>Carry today:</b> ${esc(d.carry)}. In winter some fountains are off and village bars close; the carry amount allows for that.`;
+ $('ltitle').textContent=`Stops on ${d.date}`;
+ const r=$('pos');r.max=d.km;r.value=pos;$('posout').textContent='km '+fmt(pos);
+}
+function renderSel(){
+ if(!selItem){$('sel').innerHTML='';return}
+ const x=selItem;$('sel').innerHTML=`<b>${esc(x.pl)}</b> · km ${fmt(x.km)}<br>${esc(x.tx)} <span class="badge b${x.cf}">${CONF[x.cf]}</span><div class="srcs">${srcHtml(x)}</div>`;
+}
+function all(){renderDays();renderHead();draw();nextUp();renderList();renderSel()}
+function setDay(k){cur=k;const p=parseFloat(store.get('cw-pos-'+k));pos=isNaN(p)?0:Math.min(p,DATA.days[k].km);selItem=null;store.set('cw-day',k);all()}
+function setPos(v){const d=DATA.days[cur];pos=Math.max(0,Math.min(d.km,v));store.set('cw-pos-'+cur,pos);$('pos').value=pos;$('posout').textContent='km '+fmt(pos);draw();nextUp();renderList()}
+$('days').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setDay(b.dataset.k)});
+$('dmeta').addEventListener('click',e=>{if(e.target.id==='samos')setDay(cur==='d18'?'d18s':'d18')});
+$('pos').addEventListener('input',e=>setPos(parseFloat(e.target.value)));
+['lyf','lys'].forEach(id=>$(id).addEventListener('change',()=>{draw();nextUp();renderList()}));
+svg.addEventListener('click',e=>{
+ if(!DATA)return;const m=e.target.closest('.mk');const d=DATA.days[cur];
+ if(m){selItem=d.items[+m.dataset.i];renderSel();renderList();return}
+ const r=svg.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let bi=0,bd=1e12;
+ svg._P.forEach((p,i)=>{const dd=(p[0]-x)**2+(p[1]-y)**2;if(dd<bd){bd=dd;bi=i}});
+ selItem=null;renderSel();setPos(d.line[bi][2]);
+});
+const ro=new ResizeObserver(()=>draw());ro.observe(svg);
+fetch('data.json').then(r=>r.json()).then(j=>{
+ DATA=j;
+ const now=new Date();const md=now.getMonth()===11&&now.getFullYear()===2026?now.getDate():0;
+ const byDate={15:'d15',16:'d16',17:'d17',18:'d18',19:'d19',20:'d20',21:'d21',22:'d22',23:'d23',24:'d24'};
+ const saved=store.get('cw-day');
+ setDay(byDate[md]||(saved&&DATA.days[saved]?saved:'d15'));
+}).catch(()=>{$('dtitle').textContent='The route data did not load. Reload the page to try again.'});
+
+// ---- GPS: snap the phone's position to the nearest point on any day's route
+const R=6371000*Math.PI/180;
+function fmtDist(m){return m<1000?Math.round(m/10)*10+' m':fmt(m/1000)+' km'}
+function nearestOn(line,lat,lon){
+ const cx=Math.cos(lat*Math.PI/180);let best={d:1e12,km:0};
+ for(let i=1;i<line.length;i++){
+  const a=line[i-1],b=line[i];
+  const ax=(a[1]-lon)*cx*R,ay=(a[0]-lat)*R,bx=(b[1]-lon)*cx*R,by=(b[0]-lat)*R;
+  const dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy;
+  const t=L2?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/L2)):0;
+  const d=Math.hypot(ax+t*dx,ay+t*dy);
+  if(d<best.d)best={d,km:a[2]+(b[2]-a[2])*t};
+ }
+ return best;
+}
+function gpsMsg(t){$('gpsmsg').textContent=t}
+function placeMe(c){
+ const res=DATA.order.map(k=>Object.assign({k},nearestOn(DATA.days[k].line,c.latitude,c.longitude))).sort((a,b)=>a.d-b.d);
+ let best=res[0];
+ // Stage ends and starts overlap, and San Xil and Samos share both ends: stay on the open day when it fits about as well.
+ const mine=res.find(r=>r.k===cur);
+ if(mine&&mine.d<=best.d+300)best=mine;
+ const t=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+ const acc=c.accuracy>300?` Rough fix (±${fmtDist(c.accuracy)}).`:'';
+ if(best.d>2000){gpsMsg(`${t}: you're ${fmtDist(best.d)} from the route, so your position wasn't moved. Nearest point: ${DATA.days[best.k].date}, km ${fmt(best.km)}.`+acc);return}
+ if(best.k!==cur)setDay(best.k);
+ setPos(best.km);
+ const d=DATA.days[cur],nf=itemsShown(d).find(x=>x.k==='f'&&x.km>pos+.05);
+ const nb=nf&&nf.cf==='U'?itemsShown(d).find(x=>x.k==='f'&&x.cf!=='U'&&x.km>nf.km):null;
+ const nx=nf?` Next water: ${nf.pl}, ${fmt(nf.km-pos)} km ahead (${CONF[nf.cf]}).`+(nb?` Next better-sourced: ${nb.pl}, ${fmt(nb.km-pos)} km (${CONF[nb.cf]}).`:''):` No fountain listed before ${d.to.replace(/ via .*/,'')}.`;
+ gpsMsg(`${t}: ${best.d<120?'on the route':fmtDist(best.d)+' off the route'} at km ${fmt(best.km)}.`+nx+acc);
+}
+$('loc').addEventListener('click',()=>{
+ if(!DATA)return;
+ if(!('geolocation' in navigator)){gpsMsg("This browser can't read your location. Use the slider instead.");return}
+ const b=$('loc');b.disabled=true;gpsMsg('Finding you… Outdoors the first fix can take up to a minute.');
+ navigator.geolocation.getCurrentPosition(p=>{b.disabled=false;placeMe(p.coords)},e=>{b.disabled=false;
+  gpsMsg(e.code===1?'Location access is off for this app. Turn it on in your phone settings, then try again. The slider still works.':"Couldn't get a GPS fix. Try again with a clear view of the sky, or use the slider.")},
+  {enableHighAccuracy:true,timeout:60000,maximumAge:10000});
+});
+
+// ---- Offline storage status
+function net(ok,t){const n=$('netst');n.classList.toggle('ok',ok);n.lastElementChild.textContent=t}
+if('serviceWorker' in navigator){
+ const had=!!navigator.serviceWorker.controller;
+ navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>net(true,'Saved on this phone: works without signal')).catch(()=>net(false,'Offline saving failed. Reload once with signal.'));
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)net(true,'Updated. Reload to see the newest stops.')});
+}else net(false,"This browser can't save the app for offline use.");
+
+// ---- Add-to-home-screen hint
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let deferred=null;
+function showHint(t,canInstall){if(standalone||store.get('cw-hint-off'))return;$('hinttx').textContent=t;$('hintgo').hidden=!canInstall;$('hint').hidden=false}
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;showHint('Install this map as an app so it opens from your home screen without signal.',true)});
+$('hintgo').addEventListener('click',async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice.catch(()=>{});deferred=null;$('hint').hidden=true});
+$('hintx').addEventListener('click',()=>{store.set('cw-hint-off','1');$('hint').hidden=true});
+if(ios)showHint('To keep this on your Home Screen: tap Share, then Add to Home Screen. Open it once from there while you have signal, so it saves for offline use.',false);
+else setTimeout(()=>{if(!deferred)showHint("To keep this on your home screen: open the browser menu and tap Add to Home screen or Install app. Open it once from there while you have signal.",false)},2500);
+}
+</script>
+</body>
+</html>
